@@ -3,7 +3,7 @@ import sqlite3, os, random, string
 from datetime import datetime, timedelta
 
 app = Flask(__name__)
-app.secret_key = "NYXORIS_OMEGA_GIZLI_ANAHTAR"
+app.secret_key = "NYXORIS_OFFICIAL_SECRET"
 DB_PATH = "keys.db"
 MASTER_KEY = "NYXORIS-HEXJ6EVKT-JRDBRE57-JRÇJYRFYU-JURFJİ69-KYEHJUTFJ-JTSVKLL7"
 
@@ -28,51 +28,34 @@ def init_db():
     conn.commit(); conn.close()
 init_db()
 
-# ==========================================
-# API KISMI (LUA'NIN BAĞLANDIĞI YER)
-# ==========================================
 @app.route('/api/verify', methods=['POST'])
 def verify():
     u_key = request.form.get('user_key', '').strip()
     hwid = request.form.get('hwid', '').strip()
-    
-    if not u_key or not hwid: 
-        return Response("INVALID", mimetype='text/plain')
+    if not u_key or not hwid: return Response("INVALID", mimetype='text/plain')
     
     conn = sqlite3.connect(DB_PATH); c = conn.cursor()
     c.execute("SELECT * FROM keys WHERE key_value=?", (u_key,))
     row = c.fetchone()
-    
-    if not row: 
-        conn.close(); return Response("INVALID", mimetype='text/plain')
+    if not row: conn.close(); return Response("INVALID", mimetype='text/plain')
     
     k_id, k_val, saved_hwid, max_dev, c_at, exp, active = row
-    
-    if active == 0: 
-        conn.close(); return Response("INVALID", mimetype='text/plain')
-    
+    if active == 0: conn.close(); return Response("INVALID", mimetype='text/plain')
     if exp and datetime.now() > datetime.strptime(exp, "%Y-%m-%d %H:%M:%S"): 
         conn.close(); return Response("EXPIRED", mimetype='text/plain')
     
     if saved_hwid:
         h_list = saved_hwid.split(",")
         if hwid not in h_list:
-            if len(h_list) >= max_dev: 
-                conn.close(); return Response("LIMIT_FULL", mimetype='text/plain')
+            if len(h_list) >= max_dev: conn.close(); return Response("LIMIT_FULL", mimetype='text/plain')
             c.execute("UPDATE keys SET hwid=? WHERE id=?", (saved_hwid + "," + hwid, k_id))
-    else: 
-        c.execute("UPDATE keys SET hwid=? WHERE id=?", (hwid, k_id))
+    else: c.execute("UPDATE keys SET hwid=? WHERE id=?", (hwid, k_id))
         
     c.execute("DELETE FROM online_logs WHERE key_value=?", (u_key,))
     c.execute("INSERT INTO online_logs (key_value, hwid, last_seen) VALUES (?, ?, ?)", (u_key, hwid, datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
     conn.commit(); conn.close()
-    
-    # KESİN ÇÖZÜM: LUA'YA DÜZ METİN DÖNÜYORUZ
     return Response("SUCCESS", mimetype='text/plain')
 
-# ==========================================
-# GİRİŞ SAYFASI
-# ==========================================
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     err = None
@@ -81,13 +64,14 @@ def login():
             session['logged_in'] = True; return redirect(url_for('panel'))
         err = "HATALI ANAHTAR!"
     return render_template_string("""
-    <body style="background:#050505;color:#0f0;font-family:monospace;display:flex;justify-content:center;align-items:center;height:100vh;margin:0;background-image:radial-gradient(circle at center, rgba(0,243,255,0.1) 0%, transparent 60%);">
-    <div style="border:1px solid #0ff;padding:40px;border-radius:15px;text-align:center;box-shadow:0 0 30px #0ff, inset 0 0 20px #0ff;width:350px;">
-    <h2 style="color:#fff;text-shadow:0 0 15px #0ff;margin-top:0;font-size:24px;letter-spacing:3px;">NYXORIS OMEGA</h2>
-    <p style="color:#666;font-size:12px;margin-bottom:25px;">YETKİLİ GİRİŞİ SİSTEMİ</p>
-    {% if err %}<p style="color:#f00;text-shadow:0 0 10px #f00;">{{ err }}</p>{% endif %}
-    <form method="POST"><input type="password" name="master_key" placeholder="MASTER KEY" required style="padding:15px;background:#000;border:1px solid #0ff;color:#0ff;width:100%;margin-bottom:20px;box-sizing:border-box;text-align:center;border-radius:5px;outline:none;"><br>
-    <button type="submit" style="padding:15px;background:transparent;border:2px solid #f0f;color:#f0f;width:100%;cursor:pointer;font-weight:bold;border-radius:5px;letter-spacing:2px;box-shadow:0 0 15px rgba(255,0,234,0.3);">SİSTEME BAĞLAN</button></form>
+    <body style="background:#05070a;color:#0f0;font-family:monospace;display:flex;justify-content:center;align-items:center;height:100vh;margin:0;background-image:radial-gradient(circle at center, rgba(0,243,255,0.1) 0%, transparent 60%);">
+    <div style="border:2px solid #00f3ff;padding:40px;border-radius:15px;text-align:center;box-shadow:0 0 30px #00f3ff, inset 0 0 20px #00f3ff;width:350px;animation:pulse 2s infinite alternate;">
+    <style>@keyframes pulse { from { box-shadow:0 0 20px #00f3ff; } to { box-shadow:0 0 40px #00f3ff, inset 0 0 30px #00f3ff; } }</style>
+    <h2 style="color:#fff;text-shadow:0 0 15px #00f3ff;margin-top:0;letter-spacing:3px;font-family:sans-serif;">NYXORIS OFFICIAL</h2>
+    <p style="color:#666;font-size:12px;margin-bottom:25px;">SİSTEM GİRİŞİ</p>
+    {% if err %}<p style="color:#f00;text-shadow:0 0 10px #f00;font-weight:bold;">{{ err }}</p>{% endif %}
+    <form method="POST"><input type="password" name="master_key" placeholder="MASTER KEY" required style="padding:15px;background:#000;border:1px solid #00f3ff;color:#00f3ff;width:100%;margin-bottom:20px;box-sizing:border-box;text-align:center;border-radius:5px;outline:none;transition:0.3s;"><br>
+    <button type="submit" style="padding:15px;background:transparent;border:2px solid #ff00ea;color:#ff00ea;width:100%;cursor:pointer;font-weight:bold;border-radius:5px;letter-spacing:2px;box-shadow:0 0 15px rgba(255,0,234,0.3);transition:0.3s;">SİSTEME BAĞLAN</button></form>
     </div></body>
     """, err=err)
 
@@ -95,80 +79,86 @@ def login():
 def logout():
     session.pop('logged_in', None); return redirect(url_for('login'))
 
-# ==========================================
-# ANA PANEL (ULTRA TASARIM)
-# ==========================================
 @app.route('/')
 def panel():
     if not session.get('logged_in'): return redirect(url_for('login'))
     conn = sqlite3.connect(DB_PATH); c = conn.cursor()
     c.execute("SELECT * FROM keys ORDER BY id DESC"); keys = c.fetchall()
-    
-    # Son 2 dakikada görülenleri online say
     thresh = (datetime.now() - timedelta(minutes=2)).strftime("%Y-%m-%d %H:%M:%S")
     c.execute("SELECT COUNT(*) FROM online_logs WHERE last_seen > ?", (thresh,)); o_count = c.fetchone()[0]
     c.execute("SELECT * FROM online_logs WHERE last_seen > ?", (thresh,)); o_users = c.fetchall()
     conn.close()
-    
+
+    # Kalan süre ve cihaz sayısını hesaplayan yardımcı fonksiyon
+    def get_details(exp_str, hwid_str):
+        days_left = "SINIRSIZ"
+        if exp_str:
+            try:
+                exp_dt = datetime.strptime(exp_str, "%Y-%m-%d %H:%M:%S")
+                delta = exp_dt - datetime.now()
+                days_left = f"{delta.days} GÜN" if delta.days > 0 else "SÜRESİ DOLDU"
+            except: pass
+        dev_count = len(hwid_str.split(",")) if hwid_str else 0
+        return days_left, dev_count
+
     return render_template_string("""
     <!DOCTYPE html>
     <html>
     <head>
         <meta charset="UTF-8">
-        <title>NYXORIS OMEGA PANEL</title>
+        <title>NYXORIS OFFICIAL PANEL</title>
         <style>
             @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Share+Tech+Mono&display=swap');
-            body { background-color: #05070a; color: #e0e0e0; font-family: 'Share Tech Mono', monospace; margin: 0; padding: 20px; background-image: linear-gradient(rgba(0, 243, 255, 0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(0, 243, 255, 0.03) 1px, transparent 1px); background-size: 30px 30px; }
+            body { background-color: #05070a; color: #e0e0e0; font-family: 'Share Tech Mono', monospace; margin: 0; padding: 20px; background-image: linear-gradient(rgba(0, 243, 255, 0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(0, 243, 255, 0.03) 1px, transparent 1px); background-size: 30px 30px; animation: bgPan 20s linear infinite; }
+            @keyframes bgPan { from { background-position: 0 0; } to { background-position: 30px 30px; } }
             .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #00f3ff; padding-bottom: 15px; margin-bottom: 30px; }
-            h1 { font-family: 'Orbitron', sans-serif; color: #fff; text-shadow: 0 0 10px #00f3ff, 0 0 20px #00f3ff; margin: 0; letter-spacing: 3px; font-size: 28px; }
+            h1 { font-family: 'Orbitron', sans-serif; color: #fff; text-shadow: 0 0 10px #00f3ff, 0 0 20px #00f3ff; margin: 0; letter-spacing: 3px; font-size: 28px; animation: glowText 3s infinite alternate; }
+            @keyframes glowText { from { text-shadow: 0 0 10px #00f3ff; } to { text-shadow: 0 0 20px #00f3ff, 0 0 30px #00f3ff; } }
             .btn-out { color: #ff003c; border: 1px solid #ff003c; padding: 8px 15px; text-decoration: none; border-radius: 5px; font-weight: bold; transition: 0.3s; }
             .btn-out:hover { background: rgba(255,0,60,0.2); box-shadow: 0 0 15px #ff003c; }
-            
             .stats { display: flex; gap: 20px; margin-bottom: 30px; }
-            .stat-box { background: rgba(10, 15, 25, 0.8); border: 1px solid #00f3ff; border-radius: 10px; padding: 20px; flex: 1; text-align: center; box-shadow: inset 0 0 15px rgba(0, 243, 255, 0.1); }
+            .stat-box { background: rgba(10, 15, 25, 0.8); border: 1px solid #00f3ff; border-radius: 10px; padding: 20px; flex: 1; text-align: center; box-shadow: inset 0 0 15px rgba(0, 243, 255, 0.1); transition: 0.3s; }
+            .stat-box:hover { transform: translateY(-5px); box-shadow: 0 0 20px rgba(0, 243, 255, 0.3); }
             .stat-box h3 { margin: 0 0 10px 0; color: #666; font-size: 14px; text-transform: uppercase; letter-spacing: 2px; }
             .stat-val { font-family: 'Orbitron', sans-serif; font-size: 32px; color: #00ffaa; text-shadow: 0 0 15px #00ffaa; }
-            
             .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 30px; }
-            .panel-box { background: rgba(10, 15, 25, 0.9); border: 1px solid #333; border-top: 3px solid #ff00ea; border-radius: 10px; padding: 20px; position: relative; }
+            .panel-box { background: rgba(10, 15, 25, 0.9); border: 1px solid #333; border-top: 3px solid #ff00ea; border-radius: 10px; padding: 20px; }
             .panel-box h2 { margin-top: 0; color: #fff; font-size: 18px; border-bottom: 1px solid #333; padding-bottom: 10px; font-family: 'Orbitron', sans-serif; }
-            
             input { width: 100%; padding: 12px; margin-bottom: 15px; background: #000; border: 1px solid #555; color: #00f3ff; border-radius: 5px; box-sizing: border-box; font-family: 'Share Tech Mono'; font-size: 14px; transition: 0.3s; }
             input:focus { outline: none; border-color: #00f3ff; box-shadow: 0 0 10px rgba(0, 243, 255, 0.3); }
             .flex-inputs { display: flex; gap: 10px; }
-            
-            button { width: 100%; padding: 12px; background: transparent; border: 2px solid #00f3ff; color: #00f3ff; font-family: 'Orbitron', sans-serif; font-weight: bold; border-radius: 5px; cursor: pointer; transition: 0.3s; letter-spacing: 1px; }
-            button:hover { background: rgba(0, 243, 255, 0.1); box-shadow: 0 0 20px rgba(0, 243, 255, 0.4); }
+            button { width: 100%; padding: 12px; background: transparent; border: 2px solid #00f3ff; color: #00f3ff; font-family: 'Orbitron', sans-serif; font-weight: bold; border-radius: 5px; cursor: pointer; transition: 0.3s; }
+            button:hover { background: rgba(0, 243, 255, 0.1); box-shadow: 0 0 20px rgba(0, 243, 255, 0.4); transform: scale(1.02); }
             .btn-pink { border-color: #ff00ea; color: #ff00ea; }
             .btn-pink:hover { background: rgba(255, 0, 234, 0.1); box-shadow: 0 0 20px rgba(255, 0, 234, 0.4); }
-            
-            table { width: 100%; border-collapse: collapse; background: rgba(10, 15, 25, 0.9); border-radius: 10px; overflow: hidden; }
+            table { width: 100%; border-collapse: collapse; background: rgba(10, 15, 25, 0.9); border-radius: 10px; overflow: hidden; margin-bottom: 30px; }
             th { background: #000; color: #00f3ff; text-align: left; padding: 15px; font-weight: normal; border-bottom: 2px solid #333; }
-            td { padding: 15px; border-bottom: 1px solid #222; vertical-align: middle; }
+            td { padding: 15px; border-bottom: 1px solid #222; vertical-align: middle; transition: 0.3s; }
             tr:hover td { background: rgba(0, 243, 255, 0.05); }
-            
             .key-badge { background: #000; border: 1px solid #00ffaa; color: #00ffaa; padding: 5px 10px; border-radius: 5px; font-weight: bold; display: inline-block; box-shadow: 0 0 10px rgba(0, 255, 170, 0.2); }
             .status-on { color: #00ffaa; font-weight: bold; text-shadow: 0 0 5px #00ffaa; }
             .status-off { color: #ff003c; font-weight: bold; text-shadow: 0 0 5px #ff003c; }
-            .hwid-text { font-size: 11px; color: #888; word-break: break-all; max-width: 150px; }
-            .btn-action { padding: 6px 12px; font-size: 12px; border-radius: 4px; text-decoration: none; display: inline-block; margin-right: 5px; }
+            .btn-action { padding: 6px 12px; font-size: 12px; border-radius: 4px; text-decoration: none; display: inline-block; margin-right: 5px; transition: 0.2s; }
             .btn-del { border: 1px solid #ff003c; color: #ff003c; }
-            .btn-del:hover { background: rgba(255,0,60,0.2); }
+            .btn-del:hover { background: rgba(255,0,60,0.2); transform: scale(1.1); }
             .btn-tog { border: 1px solid #00f3ff; color: #00f3ff; }
-            .btn-tog:hover { background: rgba(0,243,255,0.2); }
-            .copy-btn { background: none; border: none; color: #fff; cursor: pointer; font-size: 16px; margin-left: 5px; }
-            .copy-btn:hover { color: #00ffaa; }
+            .btn-tog:hover { background: rgba(0,243,255,0.2); transform: scale(1.1); }
+            .copy-btn { background: none; border: none; color: #fff; cursor: pointer; font-size: 16px; transition: 0.3s; }
+            .copy-btn:hover { color: #00ffaa; transform: scale(1.2); }
         </style>
         <script>
             function copyText(txt) {
                 navigator.clipboard.writeText(txt);
-                alert('Kopyalandı: ' + txt);
+                const btn = event.target;
+                const oldText = btn.innerText;
+                btn.innerText = "✅";
+                setTimeout(() => btn.innerText = oldText, 1000);
             }
         </script>
     </head>
     <body>
         <div class="header">
-            <h1>NYXORIS OMEGA</h1>
+            <h1>NYXORIS OFFICIAL</h1>
             <a href="/logout" class="btn-out">ÇIKIŞ YAP</a>
         </div>
         
@@ -177,7 +167,7 @@ def panel():
                 <h3>CANLI BAĞLANTI</h3>
                 <div class="stat-val">{{ o_count }}</div>
             </div>
-            <div class="stat-box" style="border-color: #ff00ea; box-shadow: inset 0 0 15px rgba(255,0,234,0.1);">
+            <div class="stat-box" style="border-color: #ff00ea;">
                 <h3>TOPLAM KEY</h3>
                 <div class="stat-val" style="color: #ff00ea; text-shadow: 0 0 15px #ff00ea;">{{ keys|length }}</div>
             </div>
@@ -210,47 +200,35 @@ def panel():
             </div>
         </div>
 
-        <div style="margin-bottom: 30px;">
-            <h2 style="font-family: 'Orbitron'; color: #fff; margin-bottom: 15px;">KEY HAVUZU</h2>
-            <table>
-                <tr>
-                    <th>KEY</th><th>KAYITLI HWID</th><th>LİMİT</th><th>SÜRE BİTİŞ</th><th>DURUM</th><th>İŞLEM</th>
-                </tr>
-                {% for k in keys %}
-                <tr>
-                    <td>
-                        <span class="key-badge">{{ k[1] }}</span>
-                        <button class="copy-btn" onclick="copyText('{{ k[1] }}')" title="Kopyala">📋</button>
-                    </td>
-                    <td><div class="hwid-text">{{ k[2] or 'GİRİŞ YAPILMADI' }}</div></td>
-                    <td style="text-align: center; color: #00f3ff;">{{ k[3] }}</td>
-                    <td>{{ k[5][:10] if k[5] else 'SINIRSIZ' }}</td>
-                    <td><span class="{{ 'status-on' if k[6] == 1 else 'status-off' }}">{{ '● AKTİF' if k[6] == 1 else '○ PASİF' }}</span></td>
-                    <td>
-                        <a href="/toggle/{{ k[0] }}" class="btn-action btn-tog">AÇ/KAPA</a>
-                        <a href="/del/{{ k[0] }}" class="btn-action btn-del">SİL</a>
-                    </td>
-                </tr>
-                {% endfor %}
-            </table>
-        </div>
-        
-        <div>
-            <h2 style="font-family: 'Orbitron'; color: #fff; margin-bottom: 15px;">CANLI BAĞLANTILAR</h2>
-            <table>
-                <tr><th>KEY</th><th>HWID</th><th>SON GÖRÜLME</th></tr>
-                {% for u in o_users %}
-                <tr>
-                    <td style="color: #00ffaa;">{{ u[1] }}</td>
-                    <td><div class="hwid-text">{{ u[2] }}</div></td>
-                    <td style="color: #888;">{{ u[3] }}</td>
-                </tr>
-                {% endfor %}
-            </table>
-        </div>
+        <h2 style="font-family: 'Orbitron'; color: #fff; margin-bottom: 15px; border-bottom: 2px solid #333; padding-bottom: 10px;">KEY HAVUZU</h2>
+        <table>
+            <tr>
+                <th>KEY</th><th>DURUM</th><th>CİHAZ (KULLANIM)</th><th>KALAN SÜRE</th><th>İŞLEM</th>
+            </tr>
+            {% for k in keys %}
+            {% set days, devs = get_details(k[5], k[2]) %}
+            <tr>
+                <td>
+                    <span class="key-badge">{{ k[1] }}</span>
+                    <button class="copy-btn" onclick="copyText('{{ k[1] }}')" title="Kopyala">📋</button>
+                </td>
+                <td><span class="{{ 'status-on' if k[6] == 1 else 'status-off' }}">{{ '● AKTİF' if k[6] == 1 else '○ PASİF' }}</span></td>
+                <td><span style="color:#00f3ff; font-weight:bold;">{{ devs }} / {{ k[3] }}</span></td>
+                <td>
+                    <span style="color: {{ '#00ffaa' if days != 'SÜRESİ DOLDU' and days != 'SINIRSIZ' else '#ff003c' }}; font-weight:bold;">
+                        {{ days }}
+                    </span>
+                </td>
+                <td>
+                    <a href="/toggle/{{ k[0] }}" class="btn-action btn-tog">AÇ/KAPA</a>
+                    <a href="/del/{{ k[0] }}" class="btn-action btn-del">SİL</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </table>
     </body>
     </html>
-    """, keys=keys, o_count=o_count, o_users=o_users)
+    """, keys=keys, o_count=o_count, o_users=o_users, get_details=get_details)
 
 @app.route('/create', methods=['POST'])
 def create():
