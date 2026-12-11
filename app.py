@@ -1,8 +1,4 @@
-import asyncio
-import sqlite3
-import os
-import random
-import string
+import asyncio, sqlite3, os, random, string
 from datetime import datetime, timedelta
 from flask import Flask, request, render_template_string, redirect, url_for, session, Response
 
@@ -15,12 +11,11 @@ except ImportError:
 
 app = Flask(__name__)
 app.secret_key = "NYXORIS_OFFICIAL_ULTRA_SECRET"
-
 DB_PATH = "keys.db"
 MASTER_KEY = "NYXORIS-HEXJ6EVKT-JRDBRE57-JRÇJYRFYU-JURFJİ69-KYEHJUTFJ-JTSVKLL7"
 
 # ============================================================
-# TELEGRAM YEDEKLEME AYARLARI (SENİN BİLGİLERİN GİRİLDİ)
+# TELEGRAM YEDEKLEME AYARLARI
 # ============================================================
 TG_BOT_TOKEN = "9080479191:AAGpmR4JmUklxoCfRKDC9pLHx8n5kVfUaIg"
 TG_CHANNEL_ID = -1006015680006
@@ -28,20 +23,16 @@ TG_CHANNEL_ID = -1006015680006
 sync = None
 if TG_SYNC_AVAILABLE and TG_BOT_TOKEN != "":
     try:
-        sync = TelegramSQLiteSync(
-            bot_token=TG_BOT_TOKEN,
-            channel_id=TG_CHANNEL_ID,
-            db_path=DB_PATH
-        )
+        sync = TelegramSQLiteSync(bot_token=TG_BOT_TOKEN, channel_id=TG_CHANNEL_ID, db_path=DB_PATH)
     except Exception as e:
         print(f"TG Sync init error: {e}")
 
 # ============================================================
-# VERİTABANI KURULUMU
+# VERİTABANI KURULUMU (SİLMEZLİK İÇİN GÜNCELLENDİ)
 # ============================================================
 def init_db():
-    conn = sqlite3.connect(DB_PATH)
-    c = conn.cursor()
+    conn = sqlite3.connect(DB_PATH); c = conn.cursor()
+    # is_deleted sütunu eklendi. Silme işlemi artık fiziksel değil, sadece işaretleme olacak.
     c.execute('''CREATE TABLE IF NOT EXISTS keys (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         key_value TEXT UNIQUE,
@@ -49,7 +40,8 @@ def init_db():
         max_devices INTEGER DEFAULT 1,
         created_at TEXT,
         expires_at TEXT,
-        is_active INTEGER DEFAULT 1
+        is_active INTEGER DEFAULT 1,
+        is_deleted INTEGER DEFAULT 0 
     )''')
     c.execute('''CREATE TABLE IF NOT EXISTS online_logs (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -57,27 +49,17 @@ def init_db():
         hwid TEXT,
         last_seen TEXT
     )''')
-    conn.commit()
-    conn.close()
-
+    conn.commit(); conn.close()
 init_db()
 
-# Uygulama başlarken yedeği geri yükle
 if sync:
-    try:
-        print("🔄 Telegram'dan veritabanı geri yükleniyor...")
-        asyncio.run(sync.restore())
-        print("✅ Veritabanı başarıyla geri yüklendi.")
-    except Exception as e:
-        print(f"⚠️ Geri yükleme başarısız (ilk çalıştırma olabilir): {e}")
+    try: asyncio.run(sync.restore())
+    except Exception as e: print(f"Restore error: {e}")
 
 def trigger_backup():
     if sync:
-        try:
-            asyncio.run(sync.schedule_sync())
-            print("✅ Yedekleme tetiklendi.")
-        except Exception as e:
-            print(f"❌ Yedekleme hatası: {e}")
+        try: asyncio.run(sync.schedule_sync())
+        except Exception as e: print(f"Backup error: {e}")
 
 # ============================================================
 # API (LUA İÇİN)
@@ -89,13 +71,14 @@ def verify():
     if not u_key or not hwid: return Response("INVALID", mimetype='text/plain')
     
     conn = sqlite3.connect(DB_PATH); c = conn.cursor()
-    c.execute("SELECT * FROM keys WHERE key_value=?", (u_key,))
-    row = c.fetchone()
+    # Sadece silinmemiş (is_deleted = 0) key'leri kontrol et
+    c.execute("SELECT * FROM keys WHERE key_value=? AND is_deleted=0", (u_key,)); row = c.fetchone()
     
     if not row: conn.close(); return Response("INVALID", mimetype='text/plain')
     
-    k_id, k_val, saved_hwid, max_dev, c_at, exp, active = row
+    k_id, k_val, saved_hwid, max_dev, c_at, exp, active, is_deleted = row
     if active == 0: conn.close(); return Response("INVALID", mimetype='text/plain')
+    
     if exp and datetime.now() > datetime.strptime(exp, "%Y-%m-%d %H:%M:%S"): 
         conn.close(); return Response("EXPIRED", mimetype='text/plain')
     
@@ -112,7 +95,7 @@ def verify():
     return Response("SUCCESS", mimetype='text/plain')
 
 # ============================================================
-# GİRİŞ EKRANI
+# GİRİŞ EKRANI (Tasarım Aynı)
 # ============================================================
 @app.route('/login', methods=['GET', 'POST'])
 def login():
@@ -138,28 +121,45 @@ def logout():
     session.pop('logged_in', None); return redirect(url_for('login'))
 
 # ============================================================
-# PANEL
+# SÜRE FORMATLAYICI (GÜN SAAT DK SN)
+# ============================================================
+def format_time_left(exp_str):
+    if not exp_str: return "SINIRSIZ"
+    try:
+        delta = datetime.strptime(exp_str, "%Y-%m-%d %H:%M:%S") - datetime.now()
+        if delta.total_seconds() <= 0: return "SÜRESİ DOLDU"
+        
+        d = delta.days
+        rem = delta.seconds
+        h = rem // 3600
+        m = (rem % 3600) // 60
+        s = rem % 60
+        
+        res = []
+        if d > 0: res.append(f"{d}g")
+        if h > 0: res.append(f"{h}sa")
+        res.append(f"{m}dk")
+        res.append(f"{s}sn")
+        return " ".join(res)
+    except: return "HATA"
+
+# ============================================================
+# PANEL (Tasarım Aynı, Detaylar Süper)
 # ============================================================
 @app.route('/')
 def panel():
     if not session.get('logged_in'): return redirect(url_for('login'))
     conn = sqlite3.connect(DB_PATH); c = conn.cursor()
-    c.execute("SELECT * FROM keys ORDER BY id DESC"); keys = c.fetchall()
+    # Sadece silinmemiş key'leri listele
+    c.execute("SELECT * FROM keys WHERE is_deleted=0 ORDER BY id DESC"); keys = c.fetchall()
     thresh = (datetime.now() - timedelta(minutes=2)).strftime("%Y-%m-%d %H:%M:%S")
     c.execute("SELECT COUNT(*) FROM online_logs WHERE last_seen > ?", (thresh,)); o_count = c.fetchone()[0]
     c.execute("SELECT * FROM online_logs WHERE last_seen > ?", (thresh,)); o_users = c.fetchall()
     conn.close()
 
-    def get_details(exp_str, hwid_str):
-        days_left = "SINIRSIZ"
-        if exp_str:
-            try:
-                exp_dt = datetime.strptime(exp_str, "%Y-%m-%d %H:%M:%S")
-                delta = exp_dt - datetime.now()
-                days_left = f"{delta.days} GÜN" if delta.days > 0 else "SÜRESİ DOLDU"
-            except: pass
-        dev_count = len(hwid_str.split(",")) if hwid_str else 0
-        return days_left, dev_count
+    active_players = {}
+    for u in o_users:
+        active_players[u[1]] = active_players.get(u[1], 0) + 1
 
     return render_template_string("""
     <!DOCTYPE html>
@@ -205,6 +205,11 @@ def panel():
             .btn-tog:hover { background: rgba(0,243,255,0.2); }
             .copy-btn { background: none; border: none; color: #fff; cursor: pointer; font-size: 14px; transition: 0.3s; }
             .copy-btn:hover { color: #00ffaa; }
+            
+            /* YENİ EKLENEN DETAYLAR */
+            .hwid-list { font-size: 10px; color: #aaa; max-width: 120px; word-break: break-all; line-height: 1.2; }
+            .time-badge { color: #ff00ea; font-weight: bold; font-family: 'Orbitron'; font-size: 13px; text-shadow: 0 0 5px #ff00ea; white-space: nowrap; }
+            .usage-info { font-size: 13px; color: #00f3ff; font-weight: bold; }
         </style>
         <script>
             function copyText(txt) {
@@ -261,20 +266,40 @@ def panel():
         <h2 style="font-family: 'Orbitron'; color: #fff; margin-bottom: 10px; border-bottom: 2px solid #333; padding-bottom: 10px; font-size:14px;">KEY HAVUZU</h2>
         <table>
             <tr>
-                <th>KEY</th><th>DURUM</th><th>CİHAZ (KULLANIM)</th><th>KALAN SÜRE</th><th>İŞLEM</th>
+                <th>KEY</th>
+                <th>DURUM</th>
+                <th>KULLANIM</th>
+                <th>HWID'LER</th>
+                <th>KALAN SÜRE</th>
+                <th>İŞLEM</th>
             </tr>
             {% for k in keys %}
-            {% set days, devs = get_details(k[5], k[2]) %}
+            {% set key_val = k[1] %}
+            {% set online_now = active_players.get(key_val, 0) %}
+            {% set dev_count = k[2].split(',')|length if k[2] else 0 %}
+            {% set time_str = format_time_left(k[5]) %}
             <tr>
                 <td>
                     <span class="key-badge">{{ k[1] }}</span>
                     <button class="copy-btn" onclick="copyText('{{ k[1] }}')" title="Kopyala">📋</button>
                 </td>
                 <td><span class="{{ 'status-on' if k[6] == 1 else 'status-off' }}">{{ '● AKTİF' if k[6] == 1 else '○ PASİF' }}</span></td>
-                <td><span style="color:#00f3ff; font-weight:bold;">{{ devs }} / {{ k[3] }}</span></td>
                 <td>
-                    <span style="color: {{ '#00ffaa' if days != 'SÜRESİ DOLDU' and days != 'SINIRSIZ' else '#ff003c' }}; font-weight:bold;">
-                        {{ days }}
+                    <div class="usage-info">{{ online_now }} / {{ k[3] }} Kişi</div>
+                    <div style="font-size:10px; color:#888;">{{ dev_count }} Cihaz Bağlı</div>
+                </td>
+                <td>
+                    <div class="hwid-list">
+                        {% if k[2] %}
+                            {% for h in k[2].split(',') %}- {{ h }}<br>{% endfor %}
+                        {% else %}
+                            -
+                        {% endif %}
+                    </div>
+                </td>
+                <td>
+                    <span class="time-badge" style="color: {{ '#00ffaa' if time_str != 'SÜRESİ DOLDU' and time_str != 'SINIRSIZ' else '#ff003c' }};">
+                        {{ time_str }}
                     </span>
                 </td>
                 <td>
@@ -286,10 +311,10 @@ def panel():
         </table>
     </body>
     </html>
-    """, keys=keys, o_count=o_count, o_users=o_users, get_details=get_details)
+    """, keys=keys, o_count=o_count, o_users=o_users, format_time_left=format_time_left, active_players=active_players)
 
 # ============================================================
-# İŞLEMLER (YEDEKLEME EKLENDİ)
+# İŞLEMLER (SİLMEZ İŞARETLİ)
 # ============================================================
 @app.route('/create', methods=['POST'])
 def create():
@@ -323,7 +348,11 @@ def bulk():
 @app.route('/del/<int:key_id>')
 def del_key(key_id):
     if session.get('logged_in'):
-        conn = sqlite3.connect(DB_PATH); conn.execute("DELETE FROM keys WHERE id=?", (key_id,)); conn.commit(); conn.close()
+        conn = sqlite3.connect(DB_PATH); c = conn.cursor()
+        # Veritabanından tamamen silmek yerine is_deleted=1 yaparak sakla
+        c.execute("UPDATE keys SET is_deleted=1 WHERE id=?", (key_id,))
+        conn.commit()
+        conn.close()
         trigger_backup()
     return redirect(url_for('panel'))
 
@@ -331,9 +360,11 @@ def del_key(key_id):
 def toggle_key(key_id):
     if session.get('logged_in'):
         conn = sqlite3.connect(DB_PATH); c = conn.cursor()
-        c.execute("SELECT is_active FROM keys WHERE id=?", (key_id,)); row = c.fetchone()
+        c.execute("SELECT is_active FROM keys WHERE id=?", (key_id,))
+        row = c.fetchone()
         if row: 
-            c.execute("UPDATE keys SET is_active=? WHERE id=?", (0 if row[0] == 1 else 1, key_id)); conn.commit()
+            c.execute("UPDATE keys SET is_active=? WHERE id=?", (0 if row[0] == 1 else 1, key_id))
+            conn.commit()
         conn.close()
         trigger_backup()
     return redirect(url_for('panel'))
