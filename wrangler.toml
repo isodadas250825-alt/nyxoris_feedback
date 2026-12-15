@@ -1,0 +1,9 @@
+name = "nyxoris-key"
+main = "app.py"
+compatibility_flags = ["python_workers"]
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "nyxoris-db"
+database_id = "91c7afb9-b217-4a25-9567-1b7ab165dd25"
