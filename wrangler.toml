@@ -1,4 +1,4 @@
-name = "nyxoris-key"
+name = "nyxoris-key-system"
 main = "app.py"
 compatibility_flags = ["python_workers"]
 compatibility_date = "2026-12-01"
