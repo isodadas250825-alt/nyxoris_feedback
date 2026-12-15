@@ -1,0 +1,3 @@
+flask
+workers-py>=1.9
+workers-runtime-sdk
